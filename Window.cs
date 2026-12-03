@@ -47,6 +47,7 @@ class MainWindow : Form {
     public MainWindow(bool background){
         startHidden=background;
         cfg=Data.Load(outputs,tvs);
+        foreach(var paired in cfg.Paired){Companion.Register(paired);tvs.Add(paired.Display());}
         Font=SystemFonts.MessageBoxFont; Text="LGTV Volume Companion";
         Icon=new Icon(typeof(MainWindow),"Volume.ico");
         BackColor=SystemColors.Control;
@@ -87,7 +88,8 @@ class MainWindow : Form {
         editor.Items.AddRange(tvs.ToArray());
         LabelAt(network,"IP address",11,59,160,20);Place(network,ip,192,55,379,24);
         LabelAt(network,"MAC addresses (comma-separated)",11,91,178,38);Place(network,mac,192,90,379,24);
-        ButtonAt(network,"Save device addresses",192,141,150,SaveAddress,false);
+        ButtonAt(network,"Pair direct TV...",11,141,140,PairDirect,false);
+        ButtonAt(network,"Save addresses",192,141,150,SaveAddress,false);
         LabelAt(volume,"TV volume steps per wheel notch",11,34,205,30);
         Place(volume,step,223,31,75,28);step.Minimum=1;step.Maximum=100;
         ButtonAt(volume,"Save step size",315,29,116,SaveStep,true);
@@ -149,6 +151,25 @@ class MainWindow : Form {
         try{Data.Save(Data.Local,cfg);}catch{cfg.Links=old;cfg.DirectOutputs=previousModes;throw;}
         bridge.Reset();RefreshOutputs();Status(o.Name+(t==null?" · Assignment removed.":" → "+t.Name+" saved."));
     }
+    void PairDirect(){
+        var source=editor.SelectedItem as Tv;
+        using(var dialog=new PairDialog(source)){
+            if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+            var tv=dialog.Result;
+            var previous=cfg.Paired;
+            var existing=previous.Find(x=>x.Ip==tv.Ip);
+            if(existing!=null)tv.Id=existing.Id;
+            cfg.Paired=previous.Where(x=>x.Id!=tv.Id).ToList();
+            cfg.Paired.Add(tv);
+            try{Data.Save(Data.Local,cfg);}catch{cfg.Paired=previous;throw;}
+            Companion.Register(tv);
+            var old=tvs.Find(x=>x.Id==tv.Id);
+            if(old!=null){tvs.Remove(old);editor.Items.Remove(old);target.Items.Remove(old);}
+            var item=tv.Display();tvs.Add(item);editor.Items.Add(item);target.Items.Add(item);
+            editor.SelectedItem=item;bridge.Reset();RefreshOutputs();
+            Status("Paired. In Audio outputs, select "+item+" and click Save assignment.");
+        }
+    }
     void ShowTv(){
         var t=editor.SelectedItem as Tv;if(t==null)return;
         ip.Text=t.Ip;mac.Text=t.Macs;step.Value=cfg.Step(t.Id);
@@ -161,6 +182,19 @@ class MainWindow : Form {
     }
     void SaveAddress(){
         var t=editor.SelectedItem as Tv;if(t==null)return;
+        var direct=cfg.Paired.Find(x=>x.Id==t.Id);
+        if(direct!=null){
+            System.Net.IPAddress address;
+            string addr=ip.Text.Trim(), macs=mac.Text.Trim().ToUpperInvariant().Replace('-',':');
+            if(!System.Net.IPAddress.TryParse(addr,out address) || address.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork || address.ToString()!=addr)
+                throw new ArgumentException("Enter a valid IPv4 address.");
+            if(macs.Length!=0 && macs.Split(',').Any(m=>!System.Text.RegularExpressions.Regex.IsMatch(m.Trim(),@"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")))
+                throw new ArgumentException("Enter MAC addresses separated by commas.");
+            var next=new PairedTv{Id=t.Id,Name=t.Name,Ip=addr,Macs=macs,Key=direct.Key,Certificate=direct.Certificate};
+            int index=cfg.Paired.IndexOf(direct); cfg.Paired[index]=next;
+            try{Data.Save(Data.Local,cfg);}catch{cfg.Paired[index]=direct;throw;}
+            Companion.Register(next);t.Ip=addr;t.Macs=macs;bridge.Reset();ShowTv();Status("Direct TV addresses saved.");return;
+        }
         Data.Address(t,ip.Text.Trim(),mac.Text.Trim());bridge.Reset();ShowTv();Status(t.Name+" · Device addresses saved in LGTV Companion.");
     }
     protected override void OnFormClosing(FormClosingEventArgs e){
@@ -186,6 +220,7 @@ static class Program {
                         form.Show(); Application.DoEvents();
                         if(Companion.RelativeCommands("Device1",-2)!="-request audio/volumeDown Device1 -request audio/volumeDown Device1" || Companion.RelativeCommands("Device2",1)!="-request audio/volumeUp Device2")return 5;
                         var legacy=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Settings>("{\"Window\":true}");
+                        if(legacy.Paired==null || Data.Tvs(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).Count!=0)return 9;
                         if(legacy.DirectOutputs==null || legacy.DirectOutputs.Count!=0)return 6;
                         var slider=new MasterSlider();
                         if(slider.Sample(.25f,0,false)!=null || slider.Sample(1f,200,false)!=null ||

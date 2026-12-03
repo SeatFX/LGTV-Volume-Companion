@@ -13,21 +13,24 @@ class Settings {
     public Dictionary<string,string> Links { get; set; }
     public Dictionary<string,int> Steps { get; set; }
     public List<string> DirectOutputs { get; set; }
+    public List<PairedTv> Paired { get; set; }
     public bool Window { get; set; }
-    public Settings(){ DirectOutputs=new List<string>(); Links=new Dictionary<string,string>(); Steps=new Dictionary<string,int>(); Window=true; }
+    public Settings(){ Paired=new List<PairedTv>(); DirectOutputs=new List<string>(); Links=new Dictionary<string,string>(); Steps=new Dictionary<string,int>(); Window=true; }
     public int Step(string tv){ return Steps.ContainsKey(tv) ? Math.Max(1,Math.Min(100,Steps[tv])) : 1; }
 }
 class Tv {
     public string Id, Name, Ip, Macs;
-    public override string ToString(){return Name;}
+    public override string ToString(){return Name+(Id.StartsWith("webos-")?" (direct)":" (Companion)");}
 }
 static class Data {
     public static readonly string Config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),@"LGTV Companion\config.json");
     public static readonly string Local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"VolumeLink\settings.json");
     static Dictionary<string,object> Parse(string path){return new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(path));}
     static string Macs(Dictionary<string,object> item){return string.Join(", ", ((IEnumerable)item["MAC"]).Cast<object>().Select(Convert.ToString));}
-    public static List<Tv> Tvs(){
-        return Parse(Config).Where(p=>Regex.IsMatch(p.Key,@"^Device[0-9]+$")).Select(p=>{
+    public static List<Tv> Tvs(string path=null){
+        path=path??Config;
+        if(!File.Exists(path))return new List<Tv>();
+        return Parse(path).Where(p=>Regex.IsMatch(p.Key,@"^Device[0-9]+$")).Select(p=>{
             var d=(Dictionary<string,object>)p.Value;
             return new Tv{Id=p.Key,Name=(string)d["Name"],Ip=(string)d["IP"],Macs=Macs(d)};
         }).ToList();
@@ -63,6 +66,13 @@ static class Data {
     }
 }
 static class Companion {
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string,WebOsSession> sessions=new System.Collections.Concurrent.ConcurrentDictionary<string,WebOsSession>();
+    public static void Register(PairedTv tv){
+        var next=new WebOsSession(tv);
+        WebOsSession old;
+        if(sessions.TryGetValue(tv.Id,out old))old.Dispose();
+        sessions[tv.Id]=next;
+    }
     static object Find(object node,string key){
         var d=node as Dictionary<string,object>; if(d==null)return null;
         if(d.ContainsKey(key))return d[key];
@@ -84,12 +94,19 @@ static class Companion {
         }
     }
     public static int Get(string id){
-        var value=Find(Run(id,"-request audio/getVolume"),"volume");
+        WebOsSession session;
+        if(sessions.TryGetValue(id,out session))return session.Get();
+        return VolumeFrom(Run(id,"-request audio/getVolume"));
+    }
+    public static int VolumeFrom(object payload){
+        var value=Find(payload,"volume");
         while(value is Dictionary<string,object>) value=Find(value,"volume");
         if(!(value is int) || (int)value<0 || (int)value>100)throw new Exception("Could not read the TV volume.");
         return (int)value;
     }
     public static void Send(string target,int value,bool absolute){
+        WebOsSession session;
+        if(sessions.TryGetValue(target,out session)){session.Adjust(value,absolute);return;}
         if(!Regex.IsMatch(target,@"^Device[0-9]+$"))throw new ArgumentException("Invalid device.");
         string command;
         if(absolute){

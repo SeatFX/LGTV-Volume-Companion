@@ -2,14 +2,22 @@
 
 Use a Windows keyboard volume key or media wheel to adjust an LG webOS TV either at the Windows volume limits or at any Windows volume level. Each audio output can control a different television.
 
-LGTV Volume Companion was developed entirely independently of the LGTV Companion project. It requires an installed, paired copy of LGTV Companion to communicate with the TV.
+LGTV Volume Companion was developed entirely independently of the LGTV Companion project. It can pair directly with a webOS TV and run standalone. Existing LGTV Companion installations can also provide TV connections.
 
 ## Getting started
 
-1. On 64-bit Windows, install [LGTV Companion](https://github.com/JPersson77/LGTVCompanion) in its default location and pair each TV there.
-2. Place the executable in a permanent folder. Exit any earlier version from the notification area before launching **LGTV Volume Companion.exe**.
-3. In **Audio outputs**, choose a Windows playback device, select the TV, choose a **Volume mode**, and click **Save assignment**. Choose **None** to remove a link.
-4. Under **TV devices**, set the number of TV volume steps per wheel notch. **Test connection** reads the current TV volume. Saving IP or MAC addresses updates the selected device in LGTV Companion.
+1. On 64-bit Windows, place the executable in a permanent folder, exit any earlier version from the notification area and launch the app.
+2. With the TV powered on and reachable on the local network, open **TV devices → Pair direct TV...**, enter its name and IPv4 address, click **Pair**, and approve the connection on the TV. Direct connections use TLS on TCP port 3001. A previously selected device can supply the initial name and address. Overwrite those fields to add another TV.
+3. In **Audio outputs**, choose a Windows playback device, select the **(direct)** entry for standalone operation, choose a **Volume mode**, and click **Save assignment**. Choose **None** to remove a link.
+4. Under **TV devices**, set the number of TV volume steps per wheel notch. **Test connection** reads the current TV volume. Direct device addresses are stored locally. The MAC field is optional. For an existing **(Companion)** entry, address changes update LGTV Companion.
+
+### Moving an existing assignment to standalone
+
+Select the Companion TV in **TV devices**, pair it directly, then select the new **(direct)** entry in **Audio outputs** and save the assignment. Repeat for each output you want to migrate. Set the step size on the newly paired profile. Existing Companion assignments continue to use their original transport. Direct control works with LGTV Companion closed or uninstalled.
+
+### Pairing and receiver compatibility
+
+Reconnects verify the certificate from the initial TV-approved pairing. If the TV is reset or its certificate changes, pair it again at its current address. Absolute volume with an HDMI ARC receiver depends on the TV and receiver. Relative volume steps may work even when absolute changes have no effect on the receiver.
 
 ## Per-output volume modes
 
@@ -38,11 +46,11 @@ Right-click the notification-area icon and select **Start with Windows**. The ap
 
 ## Local data
 
-Device mappings, step sizes and the timer preference are stored in the current user's local application data under VolumeLink/settings.json. TV addresses and pairing information come from the installed LGTV Companion configuration. Volume changes use the installed LGTV Companion executable to dispatch commands to its service. Keep that service running. To read the actual TV volume, Test connection and the delayed status check after a burst of input use LGTVcli.exe. The optional startup entry is stored in the current user's Windows Run registry key.
+Device mappings, step sizes and the timer preference are stored in the current user's local application data under VolumeLink/settings.json. Standalone profiles store their TV address, certificate fingerprint and a pairing key encrypted with Windows DPAPI for the current user. Direct volume commands and readbacks use a reusable local-network WebSocket. Companion profiles use the installed [LGTV Companion](https://github.com/JPersson77/LGTVCompanion) service and its command-line tools. The optional startup entry is stored in the current user's Windows Run registry key.
 
 ## Build from source
 
-Run **build.cmd** on 64-bit Windows with the .NET Framework 4.x compiler installed. It compiles the WinForms application and embeds its icon. With LGTV Companion configured, run the executable with the **--check** argument to exercise the UI, device import, keyboard hook and volume-routing rules.
+Run **build.cmd** on 64-bit Windows with the .NET Framework 4.x compiler installed. It compiles the WinForms application and embeds its icon. Run the executable with the **--check** argument to exercise the UI, device import, keyboard hook and volume-routing rules.
 
 
 ## Contributors

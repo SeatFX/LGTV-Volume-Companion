@@ -138,7 +138,7 @@ class Bridge : IDisposable {
                 }
             } catch(Exception ex){
                 lock(gate){if(revision==version)pending.Clear();}
-                status("Could not send volume command. Check the LGTV Companion service. "+ex.GetBaseException().Message);
+                status("Could not send volume command. Check the TV connection. "+ex.GetBaseException().Message);
             }
         }
     }
