@@ -33,3 +33,8 @@ Device mappings, step sizes and the timer preference are stored in the current u
 Run **build.cmd** on 64-bit Windows with the .NET Framework 4.x compiler installed. It compiles the WinForms application and embeds its icon. With LGTV Companion configured, run the executable with the **--check** argument to exercise the UI, device import, keyboard hook and volume-routing rules.
 
 This is an independent add-on for LGTV Companion.
+
+## Contributors
+
+- **SeatFX** — Project creator and maintainer.
+- **OpenAI Codex** — AI coding assistant that helped implement the Windows app, test volume routing, and write the documentation.
