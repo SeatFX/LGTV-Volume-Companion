@@ -89,6 +89,21 @@ static class Companion {
         if(!(value is int) || (int)value<0 || (int)value>100)throw new Exception("Could not read the TV volume.");
         return (int)value;
     }
+    public static void Send(string target,int value,bool absolute){
+        if(!Regex.IsMatch(target,@"^Device[0-9]+$"))throw new ArgumentException("Invalid device.");
+        string command;
+        if(absolute){
+            if(value<0 || value>100)throw new ArgumentOutOfRangeException("value");
+            command="-volume "+value+" "+target;
+        }else command=RelativeCommands(target,value);
+        var start=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"LGTV Companion\LGTV Companion.exe"),command){
+            UseShellExecute=false,CreateNoWindow=true
+        };
+        using(var process=Process.Start(start)){
+            if(!process.WaitForExit(3000) || process.ExitCode!=0)
+                throw new IOException("LGTV Companion did not accept the volume command.");
+        }
+    }
     public static string RelativeCommands(string id, int delta){
         if(!Regex.IsMatch(id,@"^Device[0-9]+$") || delta==0 || Math.Abs((long)delta)>100)
             throw new ArgumentException("Invalid volume step.");

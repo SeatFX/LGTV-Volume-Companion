@@ -109,7 +109,7 @@ class MainWindow : Form {
         tray.Icon=Icon;tray.Text="LGTV Volume Companion";tray.ContextMenuStrip=menu;
         tray.DoubleClick+=(a,e)=>Restore();
         bridge=new Bridge(cfg,Status);tray.Visible=true;
-        timer.Interval=250;timer.Tick+=(a,e)=>UpdateActive();timer.Start();UpdateActive();
+        timer.Interval=90;timer.Tick+=(a,e)=>UpdateActive();timer.Start();UpdateActive();
     }
     void Restore(){Show();WindowState=FormWindowState.Normal;Activate();}
     void Status(string s){
@@ -117,9 +117,10 @@ class MainWindow : Form {
         if(InvokeRequired){try{BeginInvoke((Action<string>)Status,s);}catch(InvalidOperationException){}return;}
         status.Text=s;
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     void UpdateActive(){
         try{
-            float v;string id=Audio.Current(out v);bridge.Observe(id);
+            float v;string id=Audio.Current(out v);bridge.OnMaster(id,v,(GetAsyncKeyState(1)&0x8000)!=0);
             var o=outputs.Find(x=>x.Id==id);active.Text="Windows output: "+(o==null?"New audio output":o.Name)+"   ·   "+Math.Round(v*100)+" %";
         }catch(Exception){bridge.Observe(null);active.Text="No active audio output";}
     }
@@ -186,6 +187,10 @@ static class Program {
                         if(Companion.RelativeCommands("Device1",-2)!="-request audio/volumeDown Device1 -request audio/volumeDown Device1" || Companion.RelativeCommands("Device2",1)!="-request audio/volumeUp Device2")return 5;
                         var legacy=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Settings>("{\"Window\":true}");
                         if(legacy.DirectOutputs==null || legacy.DirectOutputs.Count!=0)return 6;
+                        var slider=new MasterSlider();
+                        if(slider.Sample(.25f,0,false)!=null || slider.Sample(1f,200,false)!=null ||
+                           slider.Sample(.35f,300,true)!=null || slider.Sample(.35f,900,true)!=null ||
+                           slider.Sample(.35f,920,false)!=35 || slider.Sample(1f,1200,false)!=null)return 8;
                         var g=new Gesture();
                         if(!g.Take("direct",.45f,1,1,false,true) || !g.Take("direct",.45f,-1,2,true,true) || g.Take("limits",.45f,1,3,true))return 7;
                         if(g.Take("a",.98f,1,1,true)||!g.Take("a",1,-1,1500,true)||!g.Take("a",1,1,3400,true)||!g.Take("a",1,-1,5350,true)||g.Take("a",1,-1,7350,true))return 2;

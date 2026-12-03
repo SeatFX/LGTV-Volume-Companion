@@ -18,6 +18,24 @@ class Gesture {
         return route;
     }
 }
+// A native endpoint slider reports the Windows gain. Capture its final external value,
+ // then prime the endpoint back to unity without forwarding our restoration to the TV.
+class MasterSlider {
+    public bool First { get; private set; }
+    float last;
+    bool changed;
+    long changedAt;
+    public MasterSlider(){Reset();}
+    public void Reset(){First=true;last=1f;changed=false;}
+    public int? Sample(float level,long now,bool dragging){
+        if(First){First=false;return null;}
+        if(level!=last){last=level;changed=true;changedAt=now;}
+        if(!changed || dragging || now-changedAt<120)return null;
+        int percent=(int)Math.Round(100*level,MidpointRounding.AwayFromZero);
+        last=1f;changed=false;
+        return percent;
+    }
+}
 class Bridge : IDisposable {
     delegate IntPtr Keyboard(int code,IntPtr msg,IntPtr data);
     [DllImport("user32.dll",SetLastError=true)] static extern IntPtr SetWindowsHookEx(int type,Keyboard fn,IntPtr module,uint thread);
@@ -26,11 +44,15 @@ class Bridge : IDisposable {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
     readonly Keyboard callback;
     readonly Stopwatch clock=Stopwatch.StartNew();
-    readonly VolumePipe pipe=new VolumePipe("LGTVyolo");
+    struct Command {
+        public int Value;
+        public bool Absolute;
+    }
+    readonly MasterSlider slider=new MasterSlider();
     readonly Gesture gesture=new Gesture();
     readonly Settings settings;
     readonly object gate=new object();
-    readonly List<int> pending=new List<int>();
+    readonly List<Command> pending=new List<Command>();
     readonly HashSet<int> held=new HashSet<int>();
     readonly Action<string> status;
     IntPtr hook;
@@ -42,8 +64,31 @@ class Bridge : IDisposable {
         hook=SetWindowsHookEx(13,callback,GetModuleHandle(null),0);
         if(hook==IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
     }
-    public void Reset(){lock(gate){revision++; pending.Clear(); endpoint=null; tv=null;} gesture.Reset();}
+    public void Reset(){lock(gate){revision++; pending.Clear(); endpoint=null; tv=null;} gesture.Reset();slider.Reset();}
     public void Observe(string current){if(endpoint!=null && current!=endpoint)Reset();}
+    void Queue(int value,bool absolute){
+        lock(gate){
+            sequence++;
+            if(absolute)pending.Clear();
+            pending.Add(new Command{Value=value,Absolute=absolute});
+            if(!running){running=true;ThreadPool.QueueUserWorkItem(delegate{Drain();});}
+        }
+    }
+    public void OnMaster(string id,float level,bool dragging){
+        string target;
+        Observe(id);
+        if(!settings.DirectOutputs.Contains(id) || !settings.Links.TryGetValue(id,out target))return;
+        if(endpoint!=id || tv!=target){Reset();lock(gate){endpoint=id;tv=target;}}
+        bool first=slider.First;
+        int? selected=slider.Sample(level,clock.ElapsedMilliseconds,dragging);
+        if(!first && !selected.HasValue)return;
+        float actual;
+        if(Audio.Current(out actual,id,level)!=id || actual!=1f){
+            slider.Reset();
+            return;
+        }
+        if(selected.HasValue)Queue(selected.Value,true);
+    }
     IntPtr Key(int code,IntPtr msg,IntPtr data){
         if(code>=0){
             int k=Marshal.ReadInt32(data);
@@ -58,11 +103,7 @@ class Bridge : IDisposable {
                             if(endpoint!=id || tv!=target){Reset(); lock(gate){endpoint=id; tv=target;}}
                             int dir=k==0xAF ? 1 : -1;
                             if(gesture.Take(id,level,dir,clock.ElapsedMilliseconds,settings.Window,settings.DirectOutputs.Contains(id))){
-                                lock(gate){
-                                    sequence++;
-                                    pending.Add(dir*settings.Step(target));
-                                    if(!running){running=true; ThreadPool.QueueUserWorkItem(delegate{Drain();});}
-                                }
+                                Queue(dir*settings.Step(target),false);
                                 held.Add(k); return (IntPtr)1;
                             }
                         }
@@ -83,12 +124,12 @@ class Bridge : IDisposable {
             try{
                 float unused;
                 if(Audio.Current(out unused)!=id){lock(gate){if(revision==version) pending.Clear();}continue;}
-                int delta;
+                Command command;
                 lock(gate){
                     if(revision!=version)continue;
-                    delta=pending[0];pending.RemoveAt(0);
+                    command=pending[0];pending.RemoveAt(0);
                 }
-                pipe.Adjust(target,delta);
+                Companion.Send(target,command.Value,command.Absolute);
                 lock(gate){
                     if(revision==version && pending.Count==0){
                         status("Volume command sent. Waiting for the TV…");
@@ -113,5 +154,5 @@ class Bridge : IDisposable {
             lock(gate){if(revision==version && sequence==expected)status(message);}
         },null,550,Timeout.Infinite);
     }
-    public void Dispose(){UnhookWindowsHookEx(hook); Reset(); pipe.Dispose(); lock(gate){if(readback!=null)readback.Dispose();}}
+    public void Dispose(){UnhookWindowsHookEx(hook); Reset(); lock(gate){if(readback!=null)readback.Dispose();}}
 }

@@ -15,7 +15,7 @@ LGTV Volume Companion was developed entirely independently of the LGTV Companion
 
 **TV at Windows limits** is the default, including for assignments saved by earlier versions. Windows handles normal volume changes. At a limit, the wheel controls the linked TV as shown below. The optional two-second window applies to this mode.
 
-**Always control TV** sends both volume directions to the linked TV at any Windows level. Windows stays at its current level. For example, one HDMI output can always control its TV while another uses the limits mode. Select **None** for headphones or any output that should use normal Windows controls.
+**Always control TV** sends both volume directions to the linked TV at any Windows level. Windows master gain is set to 100% when the output becomes active. Drag the Windows taskbar master slider to a percentage and release it to set the TV to that level. For example, 25% requests TV volume 25. The native slider briefly changes Windows gain during the drag, then returns to 100%. The last TV readback appears in the app. Other software changing the same endpoint master gain is handled the same way. Per-app mixer sliders remain independent. For example, one HDMI output can always control its TV while another uses the limits mode. Select **None** for headphones or any output that should use normal Windows controls.
 
 ## Volume controls in limits mode
 
@@ -28,7 +28,7 @@ LGTV Volume Companion was developed entirely independently of the LGTV Companion
 
 During the two-second window each volume step renews the timer. Unlinked outputs use normal Windows controls. The app handles volume keys and wheels that send Windows media-key events. The status area distinguishes the Windows level from the last volume reported by the TV.
 
-## Updating from 1.3
+## Updating from an earlier version
 
 Exit the running app from its tray menu and replace the executable in its existing folder. Saved assignments, step sizes and the two-second preference carry over. Keeping the same path also preserves an existing startup entry.
 
@@ -38,7 +38,7 @@ Right-click the notification-area icon and select **Start with Windows**. The ap
 
 ## Local data
 
-Device mappings, step sizes and the timer preference are stored in the current user's local application data under VolumeLink/settings.json. TV addresses and pairing information come from the installed LGTV Companion configuration. Volume adjustments use a persistent local named pipe to the LGTV Companion service. Keep that service running. After a disconnect, the next input can reconnect. To read the actual TV volume, Test connection and the delayed status check after a burst of input use LGTVcli.exe. The optional startup entry is stored in the current user's Windows Run registry key.
+Device mappings, step sizes and the timer preference are stored in the current user's local application data under VolumeLink/settings.json. TV addresses and pairing information come from the installed LGTV Companion configuration. Volume changes use the installed LGTV Companion executable to dispatch commands to its service. Keep that service running. To read the actual TV volume, Test connection and the delayed status check after a burst of input use LGTVcli.exe. The optional startup entry is stored in the current user's Windows Run registry key.
 
 ## Build from source
 

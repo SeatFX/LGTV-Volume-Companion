@@ -51,7 +51,7 @@ static class Audio {
         list.Sort((a,b)=>a.Active != b.Active ? b.Active.CompareTo(a.Active) : string.Compare(a.Name,b.Name));
         return list;
     }
-    public static string Current(out float level) {
+    public static string Current(out float level, string maximizeEndpoint=null, float? expected=null) {
         IDevices devices = (IDevices)new Enumerator();
         IDevice device = null;
         object volume = null;
@@ -61,7 +61,12 @@ static class Audio {
             Guid iid=typeof(IVolume).GUID;
             device.Activate(ref iid,23,IntPtr.Zero,out volume);
             ((IVolume)volume).GetScalar(out level);
-            return id.Substring(id.LastIndexOf('{'));
+            string endpoint=id.Substring(id.LastIndexOf('{'));
+            if(endpoint==maximizeEndpoint && level<1f && (!expected.HasValue || expected.Value==level)){
+                ((IVolume)volume).SetScalar(1f,IntPtr.Zero);
+                level=1f;
+            }
+            return endpoint;
         } finally {
             if(volume!=null) Marshal.ReleaseComObject(volume);
             if(device!=null) Marshal.ReleaseComObject(device);
