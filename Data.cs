@@ -12,8 +12,9 @@ using System.Web.Script.Serialization;
 class Settings {
     public Dictionary<string,string> Links { get; set; }
     public Dictionary<string,int> Steps { get; set; }
+    public List<string> DirectOutputs { get; set; }
     public bool Window { get; set; }
-    public Settings(){ Links=new Dictionary<string,string>(); Steps=new Dictionary<string,int>(); Window=true; }
+    public Settings(){ DirectOutputs=new List<string>(); Links=new Dictionary<string,string>(); Steps=new Dictionary<string,int>(); Window=true; }
     public int Step(string tv){ return Steps.ContainsKey(tv) ? Math.Max(1,Math.Min(100,Steps[tv])) : 1; }
 }
 class Tv {
@@ -93,14 +94,5 @@ static class Companion {
             throw new ArgumentException("Invalid volume step.");
         string command="-request audio/volume"+(delta>0 ? "Up " : "Down ")+id;
         return string.Join(" ",Enumerable.Repeat(command,Math.Abs(delta)));
-    }
-    public static void Adjust(string id,int delta){
-        var start=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"LGTV Companion\LGTV Companion.exe"),RelativeCommands(id,delta)){
-            UseShellExecute=false,CreateNoWindow=true
-        };
-        using(var p=Process.Start(start)){
-            if(!p.WaitForExit(3000)) throw new Exception("LGTV Companion timed out.");
-            if(p.ExitCode!=0) throw new Exception("LGTV Companion could not send the command.");
-        }
     }
 }

@@ -8,7 +8,8 @@ class Gesture {
     string last;
     long deadline;
     public void Reset(){last=null; deadline=0;}
-    public bool Take(string endpoint,float level,int dir,long now,bool enabled){
+    public bool Take(string endpoint,float level,int dir,long now,bool enabled,bool direct=false){
+        if(direct){Reset();return true;}
         if(endpoint!=last){Reset(); last=endpoint;}
         bool top=level>=.99999f;
         bool route=(dir>0 && top) || (dir<0 && (level<=.00001f || (enabled && top && now<deadline)));
@@ -25,6 +26,7 @@ class Bridge : IDisposable {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
     readonly Keyboard callback;
     readonly Stopwatch clock=Stopwatch.StartNew();
+    readonly VolumePipe pipe=new VolumePipe("LGTVyolo");
     readonly Gesture gesture=new Gesture();
     readonly Settings settings;
     readonly object gate=new object();
@@ -55,7 +57,7 @@ class Bridge : IDisposable {
                         if(settings.Links.TryGetValue(id,out target)){
                             if(endpoint!=id || tv!=target){Reset(); lock(gate){endpoint=id; tv=target;}}
                             int dir=k==0xAF ? 1 : -1;
-                            if(gesture.Take(id,level,dir,clock.ElapsedMilliseconds,settings.Window)){
+                            if(gesture.Take(id,level,dir,clock.ElapsedMilliseconds,settings.Window,settings.DirectOutputs.Contains(id))){
                                 lock(gate){
                                     sequence++;
                                     pending.Add(dir*settings.Step(target));
@@ -86,7 +88,7 @@ class Bridge : IDisposable {
                     if(revision!=version)continue;
                     delta=pending[0];pending.RemoveAt(0);
                 }
-                Companion.Adjust(target,delta);
+                pipe.Adjust(target,delta);
                 lock(gate){
                     if(revision==version && pending.Count==0){
                         status("Volume command sent. Waiting for the TV…");
@@ -95,7 +97,7 @@ class Bridge : IDisposable {
                 }
             } catch(Exception ex){
                 lock(gate){if(revision==version)pending.Clear();}
-                status(ex.GetBaseException().Message);
+                status("Could not send volume command. Check the LGTV Companion service. "+ex.GetBaseException().Message);
             }
         }
     }
@@ -111,5 +113,5 @@ class Bridge : IDisposable {
             lock(gate){if(revision==version && sequence==expected)status(message);}
         },null,550,Timeout.Infinite);
     }
-    public void Dispose(){UnhookWindowsHookEx(hook); Reset(); lock(gate){if(readback!=null)readback.Dispose();}}
+    public void Dispose(){UnhookWindowsHookEx(hook); Reset(); pipe.Dispose(); lock(gate){if(readback!=null)readback.Dispose();}}
 }

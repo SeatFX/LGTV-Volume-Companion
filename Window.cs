@@ -11,6 +11,7 @@ class MainWindow : Form {
     List<Output> outputs=Audio.Outputs();
     readonly Settings cfg;
     readonly ListBox rows=new ListBox();
+    readonly ComboBox mode=new ComboBox();
     readonly ComboBox target=new ComboBox(), editor=new ComboBox();
     readonly NumericUpDown step=new NumericUpDown();
     readonly TextBox ip=new TextBox(),mac=new TextBox();
@@ -65,7 +66,11 @@ class MainWindow : Form {
         LabelAt(mapping,"Linked TV",332,21,240,18);
         Place(mapping,target,332,42,244,28);target.DropDownStyle=ComboBoxStyle.DropDownList;
         target.Items.Add("None");target.Items.AddRange(tvs.ToArray());
-        ButtonAt(mapping,"Save assignment",332,77,122,SaveLink,true);
+        LabelAt(mapping,"Volume mode",332,77,244,18);
+        Place(mapping,mode,332,98,244,28);mode.DropDownStyle=ComboBoxStyle.DropDownList;
+        mode.Items.AddRange(new object[]{"TV at Windows limits","Always control TV"});
+        target.SelectedIndexChanged+=(a,e)=>{mode.Enabled=target.SelectedItem is Tv;};
+        ButtonAt(mapping,"Save assignment",332,153,122,SaveLink,true);
         ButtonAt(mapping,"Refresh devices",10,153,122,RefreshOutputs,false);
         Place(behavior,window,11,22,564,34);window.Text="Control TV volume in both directions for two seconds after reaching 100% in Windows.";
         window.Checked=cfg.Window;window.CheckedChanged+=(a,e)=>{
@@ -130,12 +135,17 @@ class MainWindow : Form {
         var o=rows.SelectedItem as Output;string id;
         var t=o!=null && cfg.Links.TryGetValue(o.Id,out id)?tvs.Find(x=>x.Id==id):null;
         target.SelectedIndex=t==null?0:target.Items.IndexOf(t);
+        mode.Enabled=t!=null;
+        mode.SelectedIndex=o!=null && cfg.DirectOutputs.Contains(o.Id)?1:0;
     }
     void SaveLink(){
         var o=rows.SelectedItem as Output;if(o==null)return;
         var old=new Dictionary<string,string>(cfg.Links);var t=target.SelectedItem as Tv;
+        var previousModes=new List<string>(cfg.DirectOutputs);
+        cfg.DirectOutputs.Remove(o.Id);
+        if(t!=null && mode.SelectedIndex==1)cfg.DirectOutputs.Add(o.Id);
         if(t==null)cfg.Links.Remove(o.Id);else cfg.Links[o.Id]=t.Id;
-        try{Data.Save(Data.Local,cfg);}catch{cfg.Links=old;throw;}
+        try{Data.Save(Data.Local,cfg);}catch{cfg.Links=old;cfg.DirectOutputs=previousModes;throw;}
         bridge.Reset();RefreshOutputs();Status(o.Name+(t==null?" · Assignment removed.":" → "+t.Name+" saved."));
     }
     void ShowTv(){
@@ -174,7 +184,10 @@ static class Program {
                     if(args.Contains("--check")){
                         form.Show(); Application.DoEvents();
                         if(Companion.RelativeCommands("Device1",-2)!="-request audio/volumeDown Device1 -request audio/volumeDown Device1" || Companion.RelativeCommands("Device2",1)!="-request audio/volumeUp Device2")return 5;
+                        var legacy=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Settings>("{\"Window\":true}");
+                        if(legacy.DirectOutputs==null || legacy.DirectOutputs.Count!=0)return 6;
                         var g=new Gesture();
+                        if(!g.Take("direct",.45f,1,1,false,true) || !g.Take("direct",.45f,-1,2,true,true) || g.Take("limits",.45f,1,3,true))return 7;
                         if(g.Take("a",.98f,1,1,true)||!g.Take("a",1,-1,1500,true)||!g.Take("a",1,1,3400,true)||!g.Take("a",1,-1,5350,true)||g.Take("a",1,-1,7350,true))return 2;
                         if(!g.Take("a",1,1,8000,false)||g.Take("a",1,-1,8001,false)||!g.Take("a",0,-1,8200,true))return 3;
                         g.Take("a",1,1,9000,true);if(g.Take("b",1,-1,9001,true))return 4;

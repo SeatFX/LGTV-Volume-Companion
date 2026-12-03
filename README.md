@@ -1,6 +1,6 @@
 # LGTV Volume Companion
 
-Use a Windows keyboard volume key or media wheel to adjust an LG webOS TV once the default playback device reaches its volume limit. Each audio output can control a different television.
+Use a Windows keyboard volume key or media wheel to adjust an LG webOS TV either at the Windows volume limits or at any Windows volume level. Each audio output can control a different television.
 
 LGTV Volume Companion was developed entirely independently of the LGTV Companion project. It requires an installed, paired copy of LGTV Companion to communicate with the TV.
 
@@ -8,10 +8,16 @@ LGTV Volume Companion was developed entirely independently of the LGTV Companion
 
 1. On 64-bit Windows, install [LGTV Companion](https://github.com/JPersson77/LGTVCompanion) in its default location and pair each TV there.
 2. Place the executable in a permanent folder. Exit any earlier version from the notification area before launching **LGTV Volume Companion.exe**.
-3. In **Audio outputs**, choose a Windows playback device, select the TV and click **Save assignment**. Choose **None** to remove a link.
+3. In **Audio outputs**, choose a Windows playback device, select the TV, choose a **Volume mode**, and click **Save assignment**. Choose **None** to remove a link.
 4. Under **TV devices**, set the number of TV volume steps per wheel notch. **Test connection** reads the current TV volume. Saving IP or MAC addresses updates the selected device in LGTV Companion.
 
-## Volume controls
+## Per-output volume modes
+
+**TV at Windows limits** is the default, including for assignments saved by earlier versions. Windows handles normal volume changes. At a limit, the wheel controls the linked TV as shown below. The optional two-second window applies to this mode.
+
+**Always control TV** sends both volume directions to the linked TV at any Windows level. Windows stays at its current level. For example, one HDMI output can always control its TV while another uses the limits mode. Select **None** for headphones or any output that should use normal Windows controls.
+
+## Volume controls in limits mode
 
 | Input on a linked output | Result |
 | --- | --- |
@@ -22,13 +28,17 @@ LGTV Volume Companion was developed entirely independently of the LGTV Companion
 
 During the two-second window each volume step renews the timer. Unlinked outputs use normal Windows controls. The app handles volume keys and wheels that send Windows media-key events. The status area distinguishes the Windows level from the last volume reported by the TV.
 
+## Updating from 1.3
+
+Exit the running app from its tray menu and replace the executable in its existing folder. Saved assignments, step sizes and the two-second preference carry over. Keeping the same path also preserves an existing startup entry.
+
 ## Start with Windows
 
 Right-click the notification-area icon and select **Start with Windows**. The app starts in the notification area at your next Windows sign-in. Select the item again to turn it off. Double-click the icon to open settings. Closing the window keeps the app running. Choose **Exit** to stop it. If you move the executable, enable startup again from its new location.
 
 ## Local data
 
-Device mappings, step sizes and the timer preference are stored in the current user's local application data under VolumeLink/settings.json. TV addresses and pairing information come from the installed LGTV Companion configuration. Commands go through LGTV Companion on the same PC. The optional startup entry is stored in the current user's Windows Run registry key.
+Device mappings, step sizes and the timer preference are stored in the current user's local application data under VolumeLink/settings.json. TV addresses and pairing information come from the installed LGTV Companion configuration. Volume adjustments use a persistent local named pipe to the LGTV Companion service. Keep that service running. After a disconnect, the next input can reconnect. To read the actual TV volume, Test connection and the delayed status check after a burst of input use LGTVcli.exe. The optional startup entry is stored in the current user's Windows Run registry key.
 
 ## Build from source
 
